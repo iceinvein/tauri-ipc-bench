@@ -37,3 +37,29 @@ The `longtask` PerformanceObserver entry is what makes main-thread block time
 visible; if your WebView lacks it, block-time columns read 0. The base64 path's
 bytes-on-wire is the data-URL string length; raw paths report the file byte size.
 B-protocol is measured cold (cache-busted each iteration).
+
+## Measurement caveats
+
+- **Slideshow measures B-protocol cold on every frame.** Each swap cache-busts the
+  `bench-img://` URL, so the sustained-throughput number for B does not benefit from
+  the WebView's native cache. This understates B (its real-world advantage includes
+  caching); it is conservative, not flattering.
+- **Requested img/sec is an upper bound.** The slideshow awaits each frame's work then
+  sleeps a fixed interval, so the true cadence is `work + interval`. "Max sustained
+  img/sec" is the highest requested cadence that stays within the frame budget on
+  average across the window; read it as a relative ranking, not a hard frame guarantee.
+- **Long-task granularity.** Main-thread block time uses the Long Tasks API, which only
+  reports tasks longer than 50ms. Sub-50ms main-thread work (e.g. the A2-raw Blob hop)
+  reads as 0 block time. The metric is designed to surface the A-naive freeze versus
+  B-protocol's near-zero block, which it does; it is not a fine-grained profiler.
+- **Custom-scheme URL is macOS/Linux-shaped.** The frontend requests
+  `bench-img://localhost/<id>`. On Windows/Android, Tauri serves custom schemes as
+  `http://bench-img.localhost/<id>` (the CSP already allows both). Re-run numbers per
+  platform; results are machine-specific regardless.
+
+## Fixture sizes (as shipped)
+
+`small.webp` ~474 KB, `medium.png` ~1.5 MB, `large.png` ~6.0 MB. The small tier is a
+q70 WebP of random-noise source, which is incompressible, so it lands above a typical
+~300 KB photo; the apples-to-apples property still holds since the harness measures the
+exact bytes that cross the boundary.
