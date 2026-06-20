@@ -8,20 +8,33 @@
   <body>
     <main id="app">
       <h1>tauri-ipc-bench</h1>
-      <p>Measures the cost of moving image bytes across the JS-to-native boundary five ways.</p>
+      <p>
+        Does pushing images across IPC freeze the main thread? Each transport drives a
+        real slideshow and a 200-image grid while a requestAnimationFrame heartbeat
+        measures stalls. Long frames = a UI the user feels freeze.
+      </p>
       <div class="controls">
-        <button id="run-single">Run single-shot</button>
         <button id="run-slideshow">Run slideshow</button>
+        <button id="run-grid">Run 200-grid</button>
+        <button id="run-bytes">Bytes table</button>
         <button id="copy-md">Copy results (Markdown)</button>
-        <button id="copy-json">Copy results (JSON)</button>
         <span id="status"></span>
+      </div>
+      <div class="stage-wrap">
+        <img id="stage" alt="slideshow stage" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" />
+        <div id="grid" aria-label="thumbnail grid"></div>
       </div>
       <div id="results"></div>
     </main>
     <style>
       body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; color: #1a1a1a; }
+      p { max-width: 62ch; color: #444; }
       .controls { display: flex; gap: .5rem; align-items: center; margin: 1rem 0; flex-wrap: wrap; }
       button { padding: .5rem .8rem; cursor: pointer; }
+      .stage-wrap { display: flex; gap: 1rem; align-items: flex-start; margin: 1rem 0; }
+      #stage { width: 220px; height: 220px; object-fit: cover; background: #f0f0f0; border: 1px solid #ddd; }
+      #grid { display: grid; grid-template-columns: repeat(20, 40px); gap: 2px; }
+      #grid img { width: 40px; height: 40px; object-fit: cover; background: #f0f0f0; }
       table { border-collapse: collapse; margin: 1rem 0; }
       th, td { border: 1px solid #ddd; padding: .35rem .6rem; text-align: right; }
       th:first-child, td:first-child { text-align: left; }

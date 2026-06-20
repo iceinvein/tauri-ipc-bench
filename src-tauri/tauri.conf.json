@@ -13,7 +13,7 @@
       { "label": "main", "title": "tauri-ipc-bench", "width": 1100, "height": 820 }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: bench-img: http://bench-img.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: bench-img: http://bench-img.localhost; connect-src 'self' data: bench-img: http://bench-img.localhost"
     }
   },
   "bundle": {

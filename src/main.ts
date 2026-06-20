@@ -1,48 +1,30 @@
 import {
-  runSingleShot,
   runSlideshow,
-  type ConfigResult,
-  type SlideshowResult,
-  type FixtureId,
+  runGrid,
+  bytesTable,
+  type SlideshowRow,
+  type GridRow,
+  type BytesRow,
 } from "./bench";
 
-const FIXTURES: FixtureId[] = ["small", "medium", "large"];
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
-
-let lastSingle: ConfigResult[] = [];
-let lastSlide: SlideshowResult[] = [];
-
-function setStatus(s: string) {
+const stage = $<HTMLImageElement>("#stage");
+const grid = $<HTMLDivElement>("#grid");
+const setStatus = (s: string) => {
   $("#status").textContent = s;
-}
+};
+
+let lastSlide: SlideshowRow[] = [];
+let lastGrid: GridRow[] = [];
+let lastBytes: BytesRow[] = [];
 
 function showError(label: string, e: unknown) {
-  const err = e as { message?: string; stack?: string };
-  const msg = err?.message ?? String(e);
-  const stack = err?.stack ?? "";
+  const er = e as { message?: string; stack?: string };
   $("#results").innerHTML =
-    `<pre style="color:#b00;white-space:pre-wrap">${label}: ${msg}\n\n${stack}</pre>`;
-  setStatus(`error: ${msg}`);
+    `<pre style="color:#b00;white-space:pre-wrap">${label}: ${er?.message ?? e}\n\n${er?.stack ?? ""}</pre>`;
+  setStatus(`error: ${er?.message ?? e}`);
 }
-
-// Surface any stray async failure instead of silently stalling.
 window.addEventListener("unhandledrejection", (e) => showError("unhandled rejection", e.reason));
-
-function renderSingle(rows: ConfigResult[]) {
-  const head = ["Config", "Fixture", "Block median (ms)", "Block p95 (ms)", "E2E median (ms)", "Bytes"];
-  const body = rows.map((r) => [
-    r.config, r.fixture,
-    r.blockMedian.toFixed(2), r.blockP95.toFixed(2),
-    r.e2eMedian.toFixed(2), r.bytes.toLocaleString(),
-  ]);
-  return table("Single-shot", head, body);
-}
-
-function renderSlide(rows: SlideshowResult[]) {
-  const head = ["Config", "Fixture", "Max sustained img/sec"];
-  const body = rows.map((r) => [r.config, r.fixture, String(r.maxFps)]);
-  return table("Slideshow (auto-ramp)", head, body);
-}
 
 function table(caption: string, head: string[], body: string[][]) {
   const th = head.map((h) => `<th>${h}</th>`).join("");
@@ -50,48 +32,85 @@ function table(caption: string, head: string[], body: string[][]) {
   return `<table><caption>${caption}</caption><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
 }
 
-function toMarkdown(): string {
-  const lines: string[] = [];
-  if (lastSingle.length) {
-    lines.push("### Single-shot", "", "| Config | Fixture | Block median (ms) | Block p95 (ms) | E2E median (ms) | Bytes |", "|---|---|---|---|---|---|");
-    for (const r of lastSingle) lines.push(`| ${r.config} | ${r.fixture} | ${r.blockMedian.toFixed(2)} | ${r.blockP95.toFixed(2)} | ${r.e2eMedian.toFixed(2)} | ${r.bytes} |`);
-    lines.push("");
-  }
+function render() {
+  let html = "";
   if (lastSlide.length) {
-    lines.push("### Slideshow (max sustained img/sec)", "", "| Config | Fixture | Max img/sec |", "|---|---|---|");
-    for (const r of lastSlide) lines.push(`| ${r.config} | ${r.fixture} | ${r.maxFps} |`);
+    html += table(
+      `Slideshow @ ${lastSlide[0]?.targetFps ?? 30}fps, large (lower is better)`,
+      ["Config", "Fixture", "Swaps", "Main-thread block (ms)", "rAF stall (ms, focused)", "Longest stall (ms)"],
+      lastSlide.map((r) => [r.config, r.fixture, String(r.swaps), String(r.mainThreadBlockMs), String(r.totalStallMs), String(r.longestStallMs)]),
+    );
   }
-  return lines.join("\n");
+  if (lastGrid.length) {
+    html += table(
+      "200-image grid (lower is better)",
+      ["Config", "Fixture", "Populate (ms)", "Main-thread block (ms)", "rAF jank (focused)", "Longest stall (ms)"],
+      lastGrid.map((r) => [r.config, r.fixture, String(r.totalMs), String(r.mainThreadBlockMs), String(r.jankFrames), String(r.longestStallMs)]),
+    );
+  }
+  if (lastBytes.length) {
+    html += table(
+      "Bytes on the wire",
+      ["Config", "Fixture", "Bytes", "Note"],
+      lastBytes.map((r) => [r.config, r.fixture, r.bytes.toLocaleString(), r.note]),
+    );
+  }
+  $("#results").innerHTML = html;
 }
 
-$("#run-single").addEventListener("click", async () => {
-  setStatus("running single-shot...");
-  try {
-    lastSingle = await runSingleShot(FIXTURES, { onProgress: setStatus });
-    $("#results").innerHTML = renderSingle(lastSingle) + (lastSlide.length ? renderSlide(lastSlide) : "");
-    setStatus("single-shot done");
-  } catch (e) {
-    showError("single-shot failed", e);
+function toMarkdown(): string {
+  const out: string[] = [];
+  if (lastSlide.length) {
+    out.push(`### Slideshow @ ${lastSlide[0]?.targetFps ?? 30}fps, large`, "", "| Config | Fixture | Swaps | Main-thread block (ms) | rAF stall (ms, focused) | Longest stall (ms) |", "|---|---|---|---|---|---|");
+    for (const r of lastSlide) out.push(`| ${r.config} | ${r.fixture} | ${r.swaps} | ${r.mainThreadBlockMs} | ${r.totalStallMs} | ${r.longestStallMs} |`);
+    out.push("");
   }
-});
+  if (lastGrid.length) {
+    out.push("### 200-image grid", "", "| Config | Fixture | Populate (ms) | Main-thread block (ms) | rAF jank (focused) | Longest stall (ms) |", "|---|---|---|---|---|---|");
+    for (const r of lastGrid) out.push(`| ${r.config} | ${r.fixture} | ${r.totalMs} | ${r.mainThreadBlockMs} | ${r.jankFrames} | ${r.longestStallMs} |`);
+    out.push("");
+  }
+  if (lastBytes.length) {
+    out.push("### Bytes on the wire", "", "| Config | Fixture | Bytes | Note |", "|---|---|---|---|");
+    for (const r of lastBytes) out.push(`| ${r.config} | ${r.fixture} | ${r.bytes} | ${r.note} |`);
+  }
+  return out.join("\n");
+}
 
 $("#run-slideshow").addEventListener("click", async () => {
-  setStatus("running slideshow (this ramps cadence, give it a moment)...");
+  setStatus("running slideshow...");
   try {
-    lastSlide = await runSlideshow(FIXTURES, { onProgress: setStatus });
-    $("#results").innerHTML = (lastSingle.length ? renderSingle(lastSingle) : "") + renderSlide(lastSlide);
+    lastSlide = await runSlideshow(stage, "large", { onProgress: setStatus });
+    render();
     setStatus("slideshow done");
   } catch (e) {
     showError("slideshow failed", e);
   }
 });
 
+$("#run-grid").addEventListener("click", async () => {
+  setStatus("running 200-grid...");
+  try {
+    lastGrid = await runGrid(grid, "small", 200, { onProgress: setStatus });
+    render();
+    setStatus("grid done");
+  } catch (e) {
+    showError("grid failed", e);
+  }
+});
+
+$("#run-bytes").addEventListener("click", async () => {
+  setStatus("measuring bytes...");
+  try {
+    lastBytes = await bytesTable(["small", "medium", "large"]);
+    render();
+    setStatus("bytes done");
+  } catch (e) {
+    showError("bytes failed", e);
+  }
+});
+
 $("#copy-md").addEventListener("click", async () => {
   await navigator.clipboard.writeText(toMarkdown());
   setStatus("copied Markdown");
-});
-
-$("#copy-json").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(JSON.stringify({ single: lastSingle, slideshow: lastSlide }, null, 2));
-  setStatus("copied JSON");
 });

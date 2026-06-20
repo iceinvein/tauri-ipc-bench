@@ -10,11 +10,17 @@ pub fn get_image_base64(id: String) -> Result<String, String> {
     Ok(format!("data:{};base64,{}", f.mime, b64))
 }
 
-/// Path A2 (raw bytes over invoke). JS receives an ArrayBuffer.
+/// Path A2 (raw bytes over invoke). Returns `ipc::Response` DIRECTLY (not wrapped
+/// in a Result): wrapping it in `Result<Response, _>` makes Tauri JSON-serialize
+/// the value, which delivers the bytes to JS as a number array instead of an
+/// ArrayBuffer (defeating the raw-bytes path this benchmark is measuring). An
+/// unknown id yields an empty response; the frontend only requests valid ids.
 #[tauri::command]
-pub fn get_image_bytes(id: String) -> Result<tauri::ipc::Response, String> {
-    let f = fixtures::get(&id).ok_or_else(|| "unknown fixture".to_string())?;
-    Ok(tauri::ipc::Response::new(f.bytes.to_vec()))
+pub fn get_image_bytes(id: String) -> tauri::ipc::Response {
+    let bytes = fixtures::get(&id)
+        .map(|f| f.bytes.to_vec())
+        .unwrap_or_default();
+    tauri::ipc::Response::new(bytes)
 }
 
 /// Path C (channel streaming). Sends raw byte chunks in order.
