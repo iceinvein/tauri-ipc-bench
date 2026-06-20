@@ -1,0 +1,18 @@
+{
+  "name": "tauri-ipc-bench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build ./src/main.ts --outdir ./dist --target browser && cp index.html dist/index.html",
+    "dev": "cargo tauri dev",
+    "release": "cargo tauri build",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "typescript": "^5"
+  }
+}
