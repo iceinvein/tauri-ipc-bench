@@ -5,7 +5,8 @@
     "moduleResolution": "bundler",
     "strict": true,
     "skipLibCheck": true,
-    "types": []
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["bun"]
   },
   "include": ["src"]
 }
