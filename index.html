@@ -6,7 +6,27 @@
     <title>tauri-ipc-bench</title>
   </head>
   <body>
-    <main id="app"><h1>tauri-ipc-bench</h1></main>
+    <main id="app">
+      <h1>tauri-ipc-bench</h1>
+      <p>Measures the cost of moving image bytes across the JS-to-native boundary five ways.</p>
+      <div class="controls">
+        <button id="run-single">Run single-shot</button>
+        <button id="run-slideshow">Run slideshow</button>
+        <button id="copy-md">Copy results (Markdown)</button>
+        <button id="copy-json">Copy results (JSON)</button>
+        <span id="status"></span>
+      </div>
+      <div id="results"></div>
+    </main>
+    <style>
+      body { font: 14px/1.5 system-ui, sans-serif; margin: 2rem; color: #1a1a1a; }
+      .controls { display: flex; gap: .5rem; align-items: center; margin: 1rem 0; flex-wrap: wrap; }
+      button { padding: .5rem .8rem; cursor: pointer; }
+      table { border-collapse: collapse; margin: 1rem 0; }
+      th, td { border: 1px solid #ddd; padding: .35rem .6rem; text-align: right; }
+      th:first-child, td:first-child { text-align: left; }
+      caption { text-align: left; font-weight: 600; margin-bottom: .3rem; }
+    </style>
     <script type="module" src="./main.js"></script>
   </body>
 </html>
