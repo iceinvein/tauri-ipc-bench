@@ -54,18 +54,28 @@ const CONFIGS: Record<ConfigId, (id: FixtureId) => Promise<void>> = {
   "B-protocol": async (id) => {
     await paint(`bench-img://localhost/${id}?t=${Math.random()}`);
   },
-  // C-channel: streamed raw chunks reassembled to a Blob.
+  // C-channel: streamed raw chunks reassembled to a Blob. Channel delivery to JS
+  // is async and can arrive AFTER invoke() resolves, so we wait for an explicit
+  // end-of-stream sentinel (an empty chunk from Rust) before building the Blob.
   "C-channel": async (id) => {
     const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let resolveDone!: () => void;
+    const done = new Promise<void>((res) => {
+      resolveDone = res;
+    });
     const channel = new Channel<ArrayBuffer | number[]>();
     channel.onmessage = (msg) => {
-      chunks.push(
-        msg instanceof ArrayBuffer
-          ? new Uint8Array(msg)
-          : new Uint8Array(Uint8Array.from(msg as number[]).buffer),
-      );
+      const u8 = msg instanceof ArrayBuffer
+        ? new Uint8Array(msg)
+        : new Uint8Array(Uint8Array.from(msg as number[]).buffer);
+      if (u8.byteLength === 0) {
+        resolveDone(); // end-of-stream sentinel
+        return;
+      }
+      chunks.push(u8);
     };
     await invoke("stream_image", { id, onChunk: channel });
+    await done;
     const url = URL.createObjectURL(new Blob(chunks));
     await paint(url);
     URL.revokeObjectURL(url);
@@ -92,7 +102,7 @@ async function measureOnce(config: ConfigId, id: FixtureId): Promise<{ blockMs: 
   return { blockMs, e2eMs };
 }
 
-export type RunOpts = { warmup?: number; iterations?: number };
+export type RunOpts = { warmup?: number; iterations?: number; onProgress?: (msg: string) => void };
 
 /** Single-shot scenario: warmup then N measured iterations per config/fixture. */
 export async function runSingleShot(
@@ -104,6 +114,7 @@ export async function runSingleShot(
   const results: ConfigResult[] = [];
   for (const fixture of fixtures) {
     for (const config of ALL_CONFIGS) {
+      opts.onProgress?.(`single-shot: ${fixture} / ${config}`);
       const bytes = await wireBytes(config, fixture);
       for (let i = 0; i < warmup; i++) await measureOnce(config, fixture);
       const block: number[] = [];
@@ -134,7 +145,7 @@ export type SlideshowResult = { config: ConfigId; fixture: FixtureId; maxFps: nu
  */
 export async function runSlideshow(
   fixtures: FixtureId[],
-  opts: { frameBudgetMs?: number; windowMs?: number } = {},
+  opts: { frameBudgetMs?: number; windowMs?: number; onProgress?: (msg: string) => void } = {},
 ): Promise<SlideshowResult[]> {
   const frameBudgetMs = opts.frameBudgetMs ?? 16.7;
   const windowMs = opts.windowMs ?? 1000;
@@ -142,6 +153,7 @@ export async function runSlideshow(
   const results: SlideshowResult[] = [];
   for (const fixture of fixtures) {
     for (const config of ALL_CONFIGS) {
+      opts.onProgress?.(`slideshow: ${fixture} / ${config}`);
       let maxFps = 0;
       for (const fps of cadences) {
         const meter = new LongTaskMeter();

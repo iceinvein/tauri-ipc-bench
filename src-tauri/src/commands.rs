@@ -29,6 +29,12 @@ pub fn stream_image(
             .send(tauri::ipc::InvokeResponseBody::Raw(chunk.to_vec()))
             .map_err(|e| e.to_string())?;
     }
+    // End-of-stream sentinel: an empty chunk signals the frontend that all data
+    // has been sent. Channel delivery to JS is async and can outlive the
+    // invoke() promise, so the frontend must wait for this, not for invoke().
+    on_chunk
+        .send(tauri::ipc::InvokeResponseBody::Raw(Vec::new()))
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 

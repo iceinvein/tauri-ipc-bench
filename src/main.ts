@@ -1,4 +1,10 @@
-import { runSingleShot, runSlideshow, type ConfigResult, type SlideshowResult, type FixtureId } from "./bench";
+import {
+  runSingleShot,
+  runSlideshow,
+  type ConfigResult,
+  type SlideshowResult,
+  type FixtureId,
+} from "./bench";
 
 const FIXTURES: FixtureId[] = ["small", "medium", "large"];
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
@@ -6,7 +12,21 @@ const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)
 let lastSingle: ConfigResult[] = [];
 let lastSlide: SlideshowResult[] = [];
 
-function setStatus(s: string) { $("#status").textContent = s; }
+function setStatus(s: string) {
+  $("#status").textContent = s;
+}
+
+function showError(label: string, e: unknown) {
+  const err = e as { message?: string; stack?: string };
+  const msg = err?.message ?? String(e);
+  const stack = err?.stack ?? "";
+  $("#results").innerHTML =
+    `<pre style="color:#b00;white-space:pre-wrap">${label}: ${msg}\n\n${stack}</pre>`;
+  setStatus(`error: ${msg}`);
+}
+
+// Surface any stray async failure instead of silently stalling.
+window.addEventListener("unhandledrejection", (e) => showError("unhandled rejection", e.reason));
 
 function renderSingle(rows: ConfigResult[]) {
   const head = ["Config", "Fixture", "Block median (ms)", "Block p95 (ms)", "E2E median (ms)", "Bytes"];
@@ -46,16 +66,24 @@ function toMarkdown(): string {
 
 $("#run-single").addEventListener("click", async () => {
   setStatus("running single-shot...");
-  lastSingle = await runSingleShot(FIXTURES);
-  $("#results").innerHTML = renderSingle(lastSingle) + (lastSlide.length ? renderSlide(lastSlide) : "");
-  setStatus("single-shot done");
+  try {
+    lastSingle = await runSingleShot(FIXTURES, { onProgress: setStatus });
+    $("#results").innerHTML = renderSingle(lastSingle) + (lastSlide.length ? renderSlide(lastSlide) : "");
+    setStatus("single-shot done");
+  } catch (e) {
+    showError("single-shot failed", e);
+  }
 });
 
 $("#run-slideshow").addEventListener("click", async () => {
   setStatus("running slideshow (this ramps cadence, give it a moment)...");
-  lastSlide = await runSlideshow(FIXTURES);
-  $("#results").innerHTML = (lastSingle.length ? renderSingle(lastSingle) : "") + renderSlide(lastSlide);
-  setStatus("slideshow done");
+  try {
+    lastSlide = await runSlideshow(FIXTURES, { onProgress: setStatus });
+    $("#results").innerHTML = (lastSingle.length ? renderSingle(lastSingle) : "") + renderSlide(lastSlide);
+    setStatus("slideshow done");
+  } catch (e) {
+    showError("slideshow failed", e);
+  }
 });
 
 $("#copy-md").addEventListener("click", async () => {
