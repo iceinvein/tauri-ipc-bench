@@ -3,3 +3,7 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 .DS_Store
+
+# Local authoring scratch (design specs, plans, blog draft, cover/chart assets).
+# Not part of the clone-and-run benchmark.
+docs/
